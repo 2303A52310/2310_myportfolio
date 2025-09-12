@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Prototype Pattern — Clone Order (Food Delivery)</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial;}
+    body{max-width:980px;margin:28px auto;padding:18px;background:#f7f8fb;color:#111}
+    h1{font-size:20px;margin-bottom:8px}
+    .card{background:#fff;border-radius:12px;padding:16px;margin-bottom:12px;box-shadow:0 6px 18px rgba(20,30,60,0.06)}
+    .orders{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+    .order-title{font-weight:600;margin-bottom:6px}
+    .items{font-size:13px;color:#333;margin-bottom:8px}
+    button{background:#0b74ff;color:white;border:0;padding:8px 10px;border-radius:8px;cursor:pointer}
+    button.ghost{background:transparent;color:#0b74ff;border:1px solid #dbe9ff}
+    .meta{font-size:12px;color:#555}
+    .log{margin-top:14px;padding:10px;font-family:monospace;background:#0f1724;color:#d1e8ff;border-radius:8px}
+    .row{display:flex;gap:8px;align-items:center}
+    .small{font-size:12px;color:#666}
+  </style>
+</head>
+<body>
+  <h1>Prototype Pattern — Clone Order (Food Delivery Example)</h1>
+  <p class="small">Click <strong>Clone</strong> to duplicate an existing order quickly (demonstrates Prototype pattern in JS).</p>
+
+  <div class="card">
+    <h2 style="margin-top:0">Available Orders</h2>
+    <div id="orders" class="orders"></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Cloned Orders (History)</h2>
+    <div id="history"></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Notes</h2>
+    <div class="small">This page demonstrates the Prototype design pattern: we keep a prototype object (an Order) and create clones from it. Cloning reuses the prototype structure and reduces setup when creating similar objects (orders, offers, profiles).</div>
+  </div>
+
+  <div id="log" class="log">Console log</div>
+
+  <script>
+    // Simple helper: generate unique id
+    function uid(prefix = 'id'){
+      return prefix + '-' + Math.random().toString(36).slice(2,9);
+    }
+
+    // Prototype constructor for an Order
+    function OrderPrototype(data){
+      // default shape
+      this.id = data.id || uid('order');
+      this.user = data.user || { id: uid('user'), name: 'Guest' };
+      this.items = data.items ? deepClone(data.items) : [];
+      this.address = data.address || '';
+      this.total = data.total || 0;
+      this.placedAt = data.placedAt || new Date().toISOString();
+      this.offer = data.offer || null; // optional offer applied
+    }
+
+    // Prototype method: clone
+    OrderPrototype.prototype.clone = function(overrides = {}){
+      // Create shallow copy then deep clone arrays/objects as needed
+      const cloned = new OrderPrototype({
+        id: overrides.id || uid('order'),
+        user: overrides.user ? deepClone(overrides.user) : deepClone(this.user),
+        items: overrides.items ? deepClone(overrides.items) : deepClone(this.items),
+        address: overrides.address || this.address,
+        total: overrides.total !== undefined ? overrides.total : this.total,
+        placedAt: overrides.placedAt || new Date().toISOString(),
+        offer: overrides.offer !== undefined ? deepClone(overrides.offer) : deepClone(this.offer)
+      });
+      return cloned;
+    }
+
+    // Utility deep clone (safe for this demo's simple structures)
+    function deepClone(obj){
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    // Sample data: a few existing orders
+    const sampleOrders = [
+      new OrderPrototype({
+        id: 'order-1001',
+        user: { id: 'user-1', name: 'Rahul' },
+        items: [
+          { name: 'Margherita Pizza', qty: 1, price: 299 },
+          { name: 'Garlic Bread', qty: 1, price: 99 }
+        ],
+        address: 'MG Road, Bengaluru',
+        total: 398,
+        offer: { code: 'WELCOME30', discount: 30 }
+      }),
+
+      new OrderPrototype({
+        id: 'order-1002',
+        user: { id: 'user-2', name: 'Sanya' },
+        items: [
+          { name: 'Paneer Butter Masala + Naan', qty: 2, price: 199 },
+          { name: 'Lassi', qty: 1, price: 79 }
+        ],
+        address: 'Jayanagar, Bengaluru',
+        total: 477,
+        offer: null
+      }),
+
+      new OrderPrototype({
+        id: 'order-1003',
+        user: { id: 'user-3', name: 'Amit' },
+        items: [
+          { name: 'Chicken Biryani', qty: 1, price: 249 },
+          { name: 'Raita', qty: 1, price: 39 }
+        ],
+        address: 'Koramangala, Bengaluru',
+        total: 288,
+        offer: { code: 'BIRYANI50', discount: 50 }
+      })
+    ];
+
+    // We'll treat the sampleOrders array as our data store for demo
+    const orders = sampleOrders.slice();
+    const clonedHistory = [];
+
+    // DOM refs
+    const ordersEl = document.getElementById('orders');
+    const historyEl = document.getElementById('history');
+    const logEl = document.getElementById('log');
+
+    function renderOrders(){
+      ordersEl.innerHTML = '';
+      orders.forEach((o, idx) => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.style.padding = '12px';
+        card.innerHTML = `
+          <div class="order-title">${escapeHtml(o.user.name)} — <span class="small">${escapeHtml(o.id)}</span></div>
+          <div class="items">${o.items.map(i=>${escapeHtml(i.name)} ×${i.qty}).join('<br>')}</div>
+          <div class="meta">Address: ${escapeHtml(o.address)}<br>Total: Rs ${o.total} ${o.offer? '· Offer: ' + escapeHtml(o.offer.code) : ''}</div>
+          `;
+
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.style.marginTop = '10px';
+
+        const cloneBtn = document.createElement('button');
+        cloneBtn.innerText = 'Clone (Reorder)';
+        cloneBtn.onclick = () => {
+          // Clone using prototype method
+          const prototypeOrder = o; // treat this order as prototype
+
+          // Example: when cloning for reorder we might want to update placedAt and id
+          const cloned = prototypeOrder.clone({
+            placedAt: new Date().toISOString(),
+            id: uid('order')
+          });
+
+          // Optionally update fields (e.g., remove expired offers automatically):
+          if(cloned.offer && cloned.offer.code === 'WELCOME30'){
+            // pretend this offer expired; drop it
+            cloned.offer = null;
+            cloned.total = recalcTotal(cloned.items); // recalc without discount
+          }
+
+          // Push to orders list (simulate creating a new order record)
+          orders.push(cloned);
+          clonedHistory.unshift({from: prototypeOrder.id, to: cloned.id, at: cloned.placedAt, user: cloned.user.name});
+          renderOrders();
+          renderHistory();
+          log(Cloned order <${prototypeOrder.id}> → <${cloned.id}>);
+        };
+
+        const viewBtn = document.createElement('button');
+        viewBtn.className = 'ghost';
+        viewBtn.style.marginLeft = '8px';
+        viewBtn.innerText = 'View';
+        viewBtn.onclick = () => alert(JSON.stringify(o, null, 2));
+
+        row.appendChild(cloneBtn);
+        row.appendChild(viewBtn);
+        card.appendChild(row);
+        ordersEl.appendChild(card);
+      });
+    }
+
+    function renderHistory(){
+      historyEl.innerHTML = clonedHistory.length ? clonedHistory.map(h=><div class="small">${escapeHtml(h.user)} cloned <strong>${escapeHtml(h.from)}</strong> → <strong>${escapeHtml(h.to)}</strong> at ${new Date(h.at).toLocaleString()}</div>).join('') : '<div class="small">No clones yet.</div>';
+    }
+
+    function recalcTotal(items){
+      return items.reduce((s,i)=>s + (i.price * (i.qty||1)), 0);
+    }
+
+    function log(text){
+      const now = new Date().toLocaleTimeString();
+      logEl.textContent = `[${now}] ` + text + "\n" + logEl.textContent;
+    }
+
+    // small escaping to avoid injection in demo
+    function escapeHtml(s){
+      if(!s && s !== 0) return '';
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // initial render
+    renderOrders();
+    renderHistory();
+
+    // Additional demo: cloning an offer and a profile (prototype reuse)
+    // Offer prototype
+    const OfferPrototype = function(data){
+      this.code = data.code || 'NO-OFFER';
+      this.discount = data.discount || 0; // flat discount for simplicity
+      this.validTill = data.validTill || null;
+    }
+    OfferPrototype.prototype.clone = function(overrides={}){
+      return new OfferPrototype(Object.assign({}, this, overrides));
+    }
+
+    // Profile prototype
+    const ProfilePrototype = function(data){
+      this.userId = data.userId || uid('user');
+      this.name = data.name || 'Anonymous';
+      this.addresses = data.addresses ? deepClone(data.addresses) : [];
+    }
+    ProfilePrototype.prototype.clone = function(overrides={}){
+      return new ProfilePrototype(Object.assign({}, this, overrides));
+    }
+
+    // quick demonstration in console
+    const sampleOffer = new OfferPrototype({code:'APP50',discount:50,validTill:'2025-12-31'});
+    const copiedOffer = sampleOffer.clone({code:'APP50-CLONE'});
+    log(Offer prototype cloned: ${sampleOffer.code} → ${copiedOffer.code});
+
+    const profile = new ProfilePrototype({userId:'user-99',name:'Sneha',addresses:['Bannerghatta']});
+    const profileCopy = profile.clone({name:'Sneha (work)'});
+    log(Profile prototype cloned: ${profile.name} → ${profileCopy.name});
+
+  </script>
+</body>
+</html>
